@@ -17,8 +17,8 @@ from vv8_worker.config.mongo_config import GridFSTask
 PROXY_COMMAND = [
     '/usr/local/web_page_replay_go',
     'record',
-    # Override WPR's default script injection to preserve native page behavior.
-    '--inject_scripts=',
+    '--inject_scripts',
+    '/app/deterministic.js',
     '--https_cert_file',
     '/app/ecdsa_cert.pem,/app/wpr_cert.pem',
     '--https_key_file',

@@ -7,76 +7,9 @@ const fs = require( 'fs' );
 // Per Juestock et al. 30s + 15s for page load
 const DEFAULT_NAV_TIME = 45;
 const DEFAULT_LOITER_TIME = 15;
-// Limits for --basic-interact
-const MAX_SCROLL_STEPS = 8;
-const MAX_INTERACTION_TIME = 10;
-// Chrome refuses captures above 16384 x 16384 pixels in area
-const MAX_SCREENSHOT_SIDE = 16000;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
  
-// Runs in the page: go back to the top and return a viewport point over whitespace, or null
-function findWhitespace() {
-    const skip =
-        "a, button, input, textarea, select, label, summary, iframe, object, embed, img, svg, canvas, video, audio, " +
-        "[onclick], [role=button], [role=link], [tabindex], [contenteditable]";
-    window.scrollTo({ top: 0, behavior: "instant" });
-    for (let y = 10; y < window.innerHeight; y += 20) {
-        for (let x = 10; x < window.innerWidth; x += 20) {
-            const el = document.elementFromPoint(x, y);
-            if (!el || el.closest(skip) || getComputedStyle(el).cursor === "pointer") continue;
-            const overText = [...el.childNodes].some((node) => {
-                if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) return false;
-                const range = document.createRange();
-                range.selectNode(node);
-                return [...range.getClientRects()].some(
-                    (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
-                );
-            });
-            if (!overText) return { x, y };
-        }
-    }
-    return null;
-}
-
-// Best effort: scroll down, return to the top and click once on whitespace
-async function interact(page) {
-    const deadline = Date.now() + MAX_INTERACTION_TIME * 1000;
-    const run = async () => {
-        const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
-        await page.mouse.move(width / 2, height / 2);
-        for (let i = 0; i < MAX_SCROLL_STEPS && Date.now() < deadline; i++) {
-            await page.mouse.wheel({ deltaY: height });
-            await sleep(300);
-        }
-        const point = await page.evaluate(findWhitespace);
-        if (point && Date.now() < deadline) await page.mouse.click(point.x, point.y);
-    };
-    // The page may navigate, close or hang at any point, none of which should fail the crawl
-    await Promise.race([
-        run().catch((ex) => console.log("Interaction stopped:", ex.message)),
-        sleep(MAX_INTERACTION_TIME * 1000),
-    ]);
-}
-
-// Best effort: full page, scaled down if chrome says it is too large, otherwise no screenshot
-async function screenshot(page, path) {
-    try {
-        try {
-            await page.screenshot({ path, fullPage: true });
-        } catch (ex) {
-            if (!/too large/i.test(ex.message)) throw ex;
-            const client = await page.target().createCDPSession();
-            const { width, height } = (await client.send("Page.getLayoutMetrics")).cssContentSize;
-            const scale = Math.min(1, MAX_SCREENSHOT_SIDE / Math.max(width, height));
-            console.log(`Page is too large (${width}x${height}), scaling screenshot by ${scale}`);
-            await page.screenshot({ path, clip: { x: 0, y: 0, width, height, scale } });
-        }
-    } catch (ex) {
-        console.log("Screenshot omitted:", ex.message);
-    }
-}
-
 // CLI entry point
 function main() {
     const { program } = require('commander');
@@ -96,7 +29,6 @@ function main() {
         .option( '--headless <headless>', 'Which headless mode to run visiblev8', 'new')
         .option( '--loiter-time <loiter_time>', 'Amount of time to loiter on a webpage', DEFAULT_LOITER_TIME)
         .option( '--nav-time <nav_time>', 'Amount of time to wait for a page to load', DEFAULT_NAV_TIME)
-        .option( '--basic-interact', 'Scroll down the page, return to the top and click once on whitespace before loitering')
         .allowUnknownOption(true)
         .description("Visit the given URL and store it under the UID, creating a page record and collecting all data")
         .action(async function(input_url, uid, options) {
@@ -125,11 +57,6 @@ function main() {
                 } );
             }
 
-            // Ours, not a chrome flag
-            combined_crawler_args = combined_crawler_args.filter( function( item ) {
-                return item !== '--basic-interact';
-            } );
-
             if ( show_log ) {
                 console.log( `Using user data dir: ${user_data_dir}` );
                 console.log(`Running chrome with, screenshot set to ${!options.disable_screenshots}, 
@@ -150,29 +77,23 @@ function main() {
 
             const page = await browser.newPage( { viewport: null } );
             const url = new URL(input_url);
-            if ( options.basicInteract ) {
-                // An open dialog blocks scrolling, clicking and the screenshot
-                page.on( 'dialog', dialog => dialog.accept().catch( () => {} ) );
-            }
             try {
-                let loiter_ms = options.loiterTime * 1000;
                 try{
                     await page.goto(url, {
                         timeout: options.navTime * 1000,
                         waitUntil: 'networkidle0'
                     });
+                    await sleep(options.loiterTime * 1000);
                 } catch (ex) {
                     if ( ex instanceof TimeoutError ) {
-                        loiter_ms *= 2;
+                        await sleep(options.loiterTime * 1000 * 2);
                     } else {
                         throw ex;
                     }
                 }
-                if ( options.basicInteract )
-                    await interact(page);
-                await sleep(loiter_ms);
                 if ( !options.disable_screenshots )
-                    await screenshot(page, `./${uid}.png`);
+                    await page.screenshot({path: `./${uid}.png`, fullPage: true });
+                
 
             } catch (ex) {
                 console.error(ex);

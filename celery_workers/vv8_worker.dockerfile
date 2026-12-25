@@ -1,11 +1,10 @@
 # To build run docker build -t visiblev8/vv8-worker:latest -f celery_workers/vv8_worker.dockerfile .
 FROM visiblev8/vv8-base:latest
 
-FROM golang:1.27 AS wpr-builder
+FROM golang:latest AS wpr-builder
 WORKDIR /tmp/working
 
-RUN git clone https://chromium.googlesource.com/webpagereplay && \
-    git -C webpagereplay checkout 74135f6989d25e6d8195a7f995758c82f1750824
+RUN git clone https://chromium.googlesource.com/webpagereplay
 
 WORKDIR /tmp/working/webpagereplay
 
@@ -23,8 +22,8 @@ RUN chmod -R 775 ./install-build-deps.py
 
 RUN apt-get update && apt install -y lsb-release libnss3-tools;
 
-# Install nodejs, npm (pinned so a new LTS cannot break puppeteer)
-RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+# Install nodejs, npm
+RUN curl -fsSL https://deb.nodesource.com/setup_lts.x | bash -
 
 # Install chromium dependencies
 RUN apt install -y --no-install-recommends nodejs file sudo; \
@@ -43,6 +42,7 @@ COPY --from=wpr-builder /tmp/working/webpagereplay/wpr_cert.pem /app/wpr_cert.pe
 COPY --from=wpr-builder /tmp/working/webpagereplay/ecdsa_cert.pem /app/ecdsa_cert.pem
 COPY --from=wpr-builder /tmp/working/webpagereplay/wpr_key.pem /app/wpr_key.pem
 COPY --from=wpr-builder /tmp/working/webpagereplay/ecdsa_key.pem /app/ecdsa_key.pem
+COPY --from=wpr-builder /tmp/working/webpagereplay/deterministic.js /app/deterministic.js
 COPY --from=wpr-builder /tmp/working/webpagereplay/wpr_public_hash.txt /app/wpr_public_hash.txt
 RUN mkdir -p /root/.pki/nssdb && certutil -N --empty-password -d sql:/root/.pki/nssdb && /usr/local/web_page_replay_go installroot --https-cert-file=/app/wpr_cert.pem --https-key-file=/app/wpr_key.pem
 

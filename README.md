@@ -58,23 +58,6 @@ If you want to pass more flags to the crawler (say you want to only stay on a sp
 python3 ./scripts/vv8-cli.py crawl -u 'https://google.com' -pp 'Mfeatures' --loiter-time 5 --headless="old"
 ```
 
-## Interact with the page
-
-By default the crawler only loads the page and waits. Pass `--basic-interact` to also trigger behaviour that depends on a user being present, such as lazy loading or scroll and click handlers:
-
-```sh
-python3 ./scripts/vv8-cli.py crawl -u 'https://google.com' --basic-interact
-```
-
-Once the page has loaded (or the navigation timed out), and before the loiter time starts, the crawler will:
-
-1. Move the mouse to the center of the viewport.
-2. Scroll down one viewport at a time, up to 8 times with 300ms between steps.
-3. Jump back to the top of the page.
-4. Click once on whitespace, avoiding links, buttons, form fields, media, text and anything with a pointer cursor. If there is no such spot, it does not click.
-
-JavaScript dialogs (`alert`, `confirm`, `prompt`, `beforeunload`) are accepted for the whole crawl. The interaction takes at most 10 seconds and is best effort, so an error during it does not fail the crawl. The crawler does not fill in forms, follow links or press buttons.
-
 ## Run a list of URLs
 
 VV8 Crawler can also be used to crawl multiple URLs in one go:
@@ -135,6 +118,3 @@ You can request the following things:
 - `status`
 
 This command will download the files to the current directory.
-
-> **Note**
-> `.har` files are recorded with [Web Page Replay](https://chromium.googlesource.com/webpagereplay) (catapult). They are gzipped WPR archives, not standard HAR JSON: read them with `gunzip -c <file>.har`, or serve them again with `wpr replay`. Pages are recorded without WPR's `deterministic.js`, so `Date` and `Math.random` keep their native behaviour and some pages may not replay exactly.

@@ -100,6 +100,7 @@ class Crawler:
                 r = requests.post(  f'http://{self.data_store.hostname}:4000/api/v1/urlsubmit', json={
                     'url': url,
                     'rerun': True,
+                    'crawler_args': self.crawler_args,
                     'disable_screenshot': self.disable_screenshots,
                     'disable_har': self.disable_har,
                 })
